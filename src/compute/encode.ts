@@ -1,16 +1,11 @@
 import type { TileFormat } from '../net/protocol';
 
-let canvas: OffscreenCanvas | null = null;
-
 // JPEG reduce cada trozo de 16 KB (RGBA) a ~3–5 KB: el coordinador recibe todo el tráfico.
+// Un lienzo por llamada: las compresiones se solapan con el cálculo del trozo siguiente.
 export async function encodeTile(px: Uint8ClampedArray<ArrayBuffer>, w: number, h: number): Promise<{ format: TileFormat; data: ArrayBuffer }> {
   if (typeof OffscreenCanvas !== 'undefined') {
     try {
-      if (!canvas) canvas = new OffscreenCanvas(w, h);
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
+      const canvas = new OffscreenCanvas(w, h);
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.putImageData(new ImageData(px, w, h), 0, 0);
@@ -18,7 +13,7 @@ export async function encodeTile(px: Uint8ClampedArray<ArrayBuffer>, w: number, 
         if (blob.type === 'image/jpeg') return { format: 'jpeg', data: await blob.arrayBuffer() };
       }
     } catch {
-      canvas = null;
+      // Sin JPEG: se envía en RGBA.
     }
   }
   return { format: 'rgba', data: px.buffer };

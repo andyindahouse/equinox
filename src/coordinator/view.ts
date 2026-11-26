@@ -166,7 +166,13 @@ export async function renderCoordinator(room: string): Promise<void> {
         contributors.set(nodeId, c);
         const { task } = res;
         const finished = sched.finished && !runEndedAt;
-        if (finished) runEndedAt = now;
+        if (finished) {
+          runEndedAt = now;
+          if (localRunner?.done) {
+            const { render, encode } = localRunner.timing;
+            console.info(`[local] ${localRunner.done} trozos · cálculo ${(render / localRunner.done).toFixed(1)} ms · compresión ${(encode / localRunner.done).toFixed(1)} ms por trozo`);
+          }
+        }
         // En cadena: un fotograma no se da por terminado antes de pintar todos sus trozos.
         const decoding = decodeTile(msg.format, msg.data, task.job.w, task.job.h);
         decodeChain = decodeChain.then(async () => {
@@ -195,14 +201,15 @@ export async function renderCoordinator(room: string): Promise<void> {
         renderNodes();
         break;
       case 'bye':
-        drop(nodeId);
+        drop(nodeId, 'bye');
         break;
     }
   };
 
-  const drop = (nodeId: string) => {
+  const drop = (nodeId: string, reason: string) => {
     const node = nodes.get(nodeId);
     if (!node) return;
+    console.info(`[coord] baja de ${node.name}: ${reason} · último mensaje hace ${Date.now() - node.lastSeen} ms`);
     nodes.delete(nodeId);
     sched.removeNode(nodeId);
     node.conn?.close();
@@ -270,14 +277,14 @@ export async function renderCoordinator(room: string): Promise<void> {
   localBox.addEventListener('change', async () => {
     if (!localBox.checked) {
       localRunner?.pause();
-      drop(LOCAL_ID);
+      drop(LOCAL_ID, 'local');
       localRunner = null;
       return;
     }
     localBox.disabled = true;
     const engine = await createEngine();
     const device: DeviceInfo = { gpu: engine.kind === 'gpu', gpuName: engine.label, cores: navigator.hardwareConcurrency, mobile: false, platform: 'este equipo' };
-    localRunner = new Runner(engine, (msg) => queueMicrotask(() => handle(LOCAL_ID, msg)));
+    localRunner = new Runner(engine, (msg) => queueMicrotask(() => handle(LOCAL_ID, msg)), true);
     addNode({ nodeId: LOCAL_ID, name: 'Coordinador', emoji: '🖥️', color: '#ffffff', device, link: 'local', lastSeen: Date.now() });
     const bench = await benchmark(engine);
     localBox.disabled = false;
@@ -285,9 +292,19 @@ export async function renderCoordinator(room: string): Promise<void> {
   });
 
   // Bucle de estado: plazos, ritmo y estadísticas.
+  let lastTick = Date.now();
   setInterval(() => {
     const now = Date.now();
-    nodes.forEach((n) => n.nodeId !== LOCAL_ID && now - n.lastSeen > NODE_TIMEOUT_MS && drop(n.nodeId));
+    // Si este hilo estuvo bloqueado, los latidos pendientes aún no se han procesado: no expulsar a nadie por ello.
+    if (now - lastTick > 3000) nodes.forEach((n) => (n.lastSeen = now));
+    lastTick = now;
+    // Silencio con WebRTC aún conectado: se espera más (sus trozos ya se reasignan por plazo). Expulsar en falso es peor.
+    nodes.forEach((n) => {
+      if (n.nodeId === LOCAL_ID) return;
+      const silent = now - n.lastSeen;
+      const linkUp = n.conn?.peerConnection?.connectionState === 'connected';
+      if (silent > NODE_TIMEOUT_MS * (linkUp ? 3 : 1)) drop(n.nodeId, 'sin latido');
+    });
     sched.tick(now);
     pumpAll();
 
@@ -378,9 +395,9 @@ export async function renderCoordinator(room: string): Promise<void> {
       }
       if (nodeId && nodes.get(nodeId)?.conn === conn) handle(nodeId, msg);
     });
-    const closed = () => nodeId && nodes.get(nodeId)?.conn === conn && drop(nodeId);
-    conn.on('close', closed);
-    conn.on('error', closed);
+    const closed = (why: string) => () => nodeId && nodes.get(nodeId)?.conn === conn && drop(nodeId, why);
+    conn.on('close', closed('close'));
+    conn.on('error', closed('error'));
   });
 
   // Si cae la señalización, las conexiones abiertas siguen; solo reconectamos para aceptar nuevas.

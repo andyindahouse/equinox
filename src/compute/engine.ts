@@ -1,10 +1,13 @@
 import { createCpuEngine } from './cpu';
+import { createFakeEngine } from './fake';
 import { createGpuEngine } from './gpu';
 import type { Engine, Quality, TileJob, View } from './types';
 
-// `?cpu` en la URL fuerza el motor CPU (pruebas y comparativas).
+// `?cpu` fuerza el motor CPU. `?fake=ms` simula un motor que tarda ms por trozo (pruebas de carga).
 export async function createEngine(): Promise<Engine> {
-  if (!new URLSearchParams(location.search).has('cpu')) {
+  const params = new URLSearchParams(location.search);
+  if (params.has('fake')) return createFakeEngine(Number(params.get('fake')) || 50);
+  if (!params.has('cpu')) {
     try {
       const gpu = await createGpuEngine();
       if (gpu) return gpu;
