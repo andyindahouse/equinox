@@ -1,4 +1,4 @@
-import { FRAME_H, FRAME_W, frameQuality, frameTiles, frameView, type Difficulty } from '../compute/frames';
+import { FRAME_H, FRAME_W, TILES_PER_FRAME, frameQuality, frameTiles, frameView, type Difficulty } from '../compute/frames';
 import type { TileJob } from '../compute/types';
 import type { Task } from '../net/protocol';
 
@@ -189,7 +189,7 @@ export class Scheduler {
     if (!this.config || this.finished) return 1;
     const left = this.remaining.get(this.displayFrame);
     if (left == null) return 0;
-    return 1 - left / ((FRAME_W / 64) * Math.ceil(FRAME_H / 64));
+    return 1 - left / TILES_PER_FRAME;
   }
 
   private enqueueFrames(): void {

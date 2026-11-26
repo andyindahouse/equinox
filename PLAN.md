@@ -68,6 +68,13 @@ Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo h
 - Lista de nodos limitada a 12 y repintada cada 0,5 s; estadísticas a workers cada 2 s con más de 30 nodos.
 - Límite duro de Chrome: 500 RTCPeerConnection por página.
 
+## Flujo de la demo
+
+- El QR está oculto al inicio. Q guarda los fps de la fase 1 (solo mis dispositivos), pausa y muestra el QR.
+- La barra de comparación muestra fps antes → ahora y ×N. Los fps se derivan de trozos/s ÷ 240.
+- El tiempo mostrado es tiempo activo (sin pausas). M enseña la película de los fotogramas ya terminados.
+- Tecla I: pantalla con el coste del cálculo según dificultad y fotogramas.
+
 ## Configuración de la demo
 
 - Dificultad media. Fotogramas según el público: 2–5 móviles → 30; 10–30 → 60; más de 30 → 90 o 150.

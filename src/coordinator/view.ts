@@ -2,13 +2,14 @@ import type { DataConnection } from 'peerjs';
 import type { DeviceInfo } from '../compute/detect';
 import { decodeTile } from '../compute/encode';
 import { benchmark, createEngine } from '../compute/engine';
-import { DIFFICULTIES, MAX_ZOOM } from '../compute/frames';
+import { DIFFICULTIES, MAX_ZOOM, TILES_PER_FRAME } from '../compute/frames';
 import { connectionKind, forceRelay, type ConnectionKind } from '../net/ice';
 import { errorType, openPeer } from '../net/peer';
 import { DEFAULT_MAX_NODES, NODE_TIMEOUT_MS, type CoordMsg, type WorkerMsg } from '../net/protocol';
 import { coordinatorPeerId, joinUrl } from '../net/room';
 import { copyText, h, mount, toast } from '../ui/dom';
 import { qrCanvas, showBigQr } from '../ui/qr';
+import { showCostInfo } from './cost';
 import { Runner } from '../worker/runner';
 import { Mosaic } from './mosaic';
 import { FilmStrip, playMovie, type Contributor } from './movie';
@@ -43,7 +44,6 @@ export async function renderCoordinator(room: string): Promise<void> {
   const tileTimes: Array<{ t: number; nodeId: string }> = [];
   let zoomStep = 1;
   let decodeChain: Promise<void> = Promise.resolve();
-  const frameTimes: number[] = [];
   let colorIndex = 0;
   let runStartedAt = 0;
   let runEndedAt = 0;
@@ -52,6 +52,23 @@ export async function renderCoordinator(room: string): Promise<void> {
   // Bytes de imagen recibidos: para estimar el tráfico de red (y de TURN).
   let rxBytes = 0;
   let listDirty = true;
+  // Tiempo activo (sin pausas) y fases de la demo: primero solo mis dispositivos, después el público.
+  let activeMs = 0;
+  let activeSince = 0;
+  let revealed = false;
+  let baseline: { fps: number; nodes: number } | null = null;
+  let peakNodes = 0;
+  const activeSecs = () => (activeMs + (activeSince ? performance.now() - activeSince : 0)) / 1000;
+  const setRunning = (on: boolean) => {
+    if (on && !activeSince) {
+      activeSince = performance.now();
+      tileTimes.length = 0;
+    } else if (!on && activeSince) {
+      activeMs += performance.now() - activeSince;
+      activeSince = 0;
+    }
+    sched.running = on;
+  };
 
   // UI
   const status = h('span', { class: 'pill' }, 'Conectando…');
@@ -75,7 +92,31 @@ export async function renderCoordinator(room: string): Promise<void> {
   const startBtn = h('button', { class: 'primary' }, '▶ Empezar');
   const localBox = h('input', { type: 'checkbox' });
   const ownersBox = h('input', { type: 'checkbox' });
+  const infoBtn = h('button', { title: 'Tecla I' }, '❓ Por qué cuesta');
+  const revealBtn = h('button', { class: 'primary', title: 'Tecla Q' }, '📣 Abrir al público');
+  const qrLive = h('span', {}, '0');
+  const cmpBefore = h('strong', {}, '—');
+  const cmpBeforeNote = h('span', { class: 'muted small' }, '');
+  const cmpNow = h('strong', {}, '—');
+  const cmpNowNote = h('span', { class: 'muted small' }, '');
+  const cmpGain = h('strong', { class: 'gain' }, '');
+  const compare = h(
+    'div',
+    { class: 'compare', hidden: '' },
+    h('div', {}, h('span', { class: 'muted small' }, 'Solo mis dispositivos'), cmpBefore, cmpBeforeNote),
+    h('div', { class: 'arrow' }, '→'),
+    h('div', {}, h('span', { class: 'muted small' }, 'Con el público'), cmpNow, cmpNowNote),
+    cmpGain,
+  );
 
+  // Antes de abrir al público: sin QR ni enlace en pantalla, solo para unir mis dispositivos.
+  const privateCard = h(
+    'section',
+    { class: 'card share' },
+    h('p', { class: 'muted small' }, 'Sala privada: une tus dispositivos con el enlace (no se muestra en pantalla).'),
+    h('div', { class: 'row' }, h('button', { onclick: () => copyText(url) }, 'Copiar enlace'), revealBtn),
+  );
+  const openQr = () => showBigQr(url, room, h('p', { class: 'qr-live' }, qrLive, ' conectados'));
   const stat = (label: string, value: HTMLElement) => h('div', { class: 'stat' }, value, h('span', { class: 'muted small' }, label));
 
   mount(
@@ -91,6 +132,7 @@ export async function renderCoordinator(room: string): Promise<void> {
           { class: 'stage' },
           h('div', { class: 'canvas-wrap' }, mosaic.canvas),
           h('div', { class: 'bar' }, progress),
+          compare,
           h('div', { class: 'stats' }, stat('nodos', statNodes), h('div', { class: 'stat hero' }, statSpeedup, speedupNote), stat('trozos/s', statTiles), stat('fotogramas/s', statFps), stat('fotograma', statFrame), stat('tiempo', statTime)),
           h(
             'div',
@@ -101,18 +143,21 @@ export async function renderCoordinator(room: string): Promise<void> {
             movieBtn,
             h('label', { class: 'check' }, localBox, 'Calcular también aquí'),
             h('label', { class: 'check' }, ownersBox, 'Ver quién pinta'),
+            infoBtn,
           ),
+          h('p', { class: 'muted small keys' }, 'Teclas: espacio empezar/pausar · Q abrir al público / QR · I por qué cuesta · W ver quién pinta · M película · Esc cerrar'),
         ),
         h(
           'aside',
           { class: 'side' },
+          privateCard,
           h(
             'section',
-            { class: 'card share' },
+            { class: 'card share', hidden: '', id: 'public-card' },
             h('p', { class: 'muted small' }, 'Escanea o abre el enlace en tu móvil'),
-            h('button', { class: 'qr-button', title: 'Ampliar', onclick: () => showBigQr(url, room) }, qrCanvas(url, 260)),
+            h('button', { class: 'qr-button', title: 'Ampliar', onclick: openQr }, qrCanvas(url, 260)),
             h('code', { class: 'link' }, url),
-            h('div', { class: 'row' }, h('button', { onclick: () => copyText(url) }, 'Copiar enlace'), h('button', { onclick: () => showBigQr(url, room) }, 'QR grande')),
+            h('div', { class: 'row' }, h('button', { onclick: () => copyText(url) }, 'Copiar enlace'), h('button', { onclick: openQr }, 'QR grande')),
           ),
           h('section', { class: 'card' }, h('p', { class: 'muted small' }, 'Nodos'), empty, list, listMore, capacity),
         ),
@@ -143,6 +188,7 @@ export async function renderCoordinator(room: string): Promise<void> {
     empty.hidden = nodes.size > 0;
     const remote = [...nodes.values()].filter((n) => n.nodeId !== LOCAL_ID).length;
     statNodes.textContent = String(remote);
+    qrLive.textContent = String(remote);
     const sorted = [...nodes.values()].sort((a, b) => (sched.nodes.get(b.nodeId)?.done ?? 0) - (sched.nodes.get(a.nodeId)?.done ?? 0));
     listMore.textContent = sorted.length > LIST_LIMIT ? `y ${sorted.length - LIST_LIMIT} más…` : '';
     capacity.textContent = `Aforo: ${remote}/${MAX_NODES} nodos${rejected ? ` · ${rejected} en espera` : ''}`;
@@ -186,7 +232,6 @@ export async function renderCoordinator(room: string): Promise<void> {
         if (!res.accepted || !res.task) return;
         const now = performance.now();
         tileTimes.push({ t: now, nodeId });
-        res.framesCompleted.forEach(() => frameTimes.push(now));
         const c = contributors.get(nodeId) ?? { emoji: node.emoji, name: node.name, color: node.color, done: 0 };
         c.done++;
         contributors.set(nodeId, c);
@@ -194,6 +239,7 @@ export async function renderCoordinator(room: string): Promise<void> {
         const finished = sched.finished && !runEndedAt;
         if (finished) {
           runEndedAt = now;
+          setRunning(false);
           console.info(`[coord] ${(rxBytes / 1e6).toFixed(2)} MB de imagen recibidos en ${sched.tilesDone} trozos`);
           if (localRunner?.done) {
             const { render, encode } = localRunner.timing;
@@ -205,10 +251,8 @@ export async function renderCoordinator(room: string): Promise<void> {
         decodeChain = decodeChain.then(async () => {
           mosaic.draw(task.frame, task.job, await decoding, node.color);
           if (res.framesCompleted.length) mosaic.advance(res.framesCompleted);
-          if (finished) {
-            startBtn.textContent = '▶ Repetir';
-            movieBtn.disabled = false;
-          }
+          if (finished) startBtn.textContent = '▶ Repetir';
+          if (film.available().length >= 1) movieBtn.disabled = false;
         }).catch((err) => console.error(err));
         break;
       }
@@ -252,18 +296,21 @@ export async function renderCoordinator(room: string): Promise<void> {
   };
 
   // Controles
-  startBtn.addEventListener('click', () => {
+  const toggleRun = () => {
     if (sched.running) {
-      sched.running = false;
+      setRunning(false);
       startBtn.textContent = '▶ Reanudar';
       return;
     }
     if (sched.config && !sched.finished && runStartedAt) {
-      sched.running = true;
+      setRunning(true);
       startBtn.textContent = '⏸ Pausar';
       pumpAll();
       return;
     }
+    startRun();
+  };
+  const startRun = () => {
     const totalFrames = Number(frames.value);
     sched.start({ totalFrames, difficulty: DIFFICULTIES[difficulty.value] });
     zoomStep = Math.pow(MAX_ZOOM, 1 / (totalFrames - 1));
@@ -272,15 +319,62 @@ export async function renderCoordinator(room: string): Promise<void> {
     contributors.clear();
     movieBtn.disabled = true;
     tileTimes.length = 0;
-    frameTimes.length = 0;
     runStartedAt = performance.now();
     runEndedAt = 0;
+    activeMs = 0;
+    activeSince = 0;
+    peakNodes = 0;
+    // Un render nuevo antes de abrir al público mide de nuevo la línea base.
+    if (!revealed) baseline = null;
+    compare.hidden = !baseline;
+    setRunning(true);
     startBtn.textContent = '⏸ Pausar';
     pumpAll();
+  };
+  startBtn.addEventListener('click', toggleRun);
+
+  // Abrir al público: guarda la velocidad de mis dispositivos, pausa y enseña el QR.
+  const reveal = () => {
+    if (revealed) return openQr();
+    revealed = true;
+    if (runStartedAt && activeSecs() > 3 && sched.tilesDone > 0) {
+      baseline = { fps: sched.tilesDone / activeSecs() / TILES_PER_FRAME, nodes: peakNodes };
+      cmpBefore.textContent = `${baseline.fps.toFixed(2)} fps`;
+      cmpBeforeNote.textContent = `${baseline.nodes} nodo${baseline.nodes === 1 ? '' : 's'}`;
+      compare.hidden = false;
+    }
+    if (sched.running) {
+      setRunning(false);
+      startBtn.textContent = '▶ Reanudar';
+    }
+    privateCard.hidden = true;
+    document.getElementById('public-card')!.hidden = false;
+    openQr();
+  };
+  revealBtn.addEventListener('click', reveal);
+  infoBtn.addEventListener('click', () => showCostInfo(DIFFICULTIES[difficulty.value], Number(frames.value)));
+
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+    if (document.querySelector('.qr-overlay, .movie, .cost-overlay') && e.key !== 'Escape') return;
+    const key = e.key.toLowerCase();
+    if (key === ' ') {
+      e.preventDefault();
+      // Si el foco está en un botón, el espacio también lo pulsaría al soltarlo: se quita el foco.
+      if (tag === 'BUTTON') (e.target as HTMLElement).blur();
+      toggleRun();
+    } else if (key === 'q') reveal();
+    else if (key === 'i') infoBtn.click();
+    else if (key === 'm') movieBtn.click();
+    else if (key === 'w') {
+      ownersBox.checked = !ownersBox.checked;
+      mosaic.showOwners = ownersBox.checked;
+    }
   });
   const resetRun = () => {
     sched.config = null;
-    sched.running = false;
+    setRunning(false);
     runStartedAt = 0;
     startBtn.textContent = '▶ Empezar';
   };
@@ -288,14 +382,15 @@ export async function renderCoordinator(room: string): Promise<void> {
   frames.addEventListener('change', resetRun);
   mosaic.onFrame = (frame, canvas) => film.add(frame, canvas);
   movieBtn.addEventListener('click', () => {
-    const blobs = film.ready(sched.totalFrames);
-    if (!blobs) return toast('La película aún se está preparando…');
+    const blobs = film.available();
+    if (blobs.length < 2) return toast('Aún no hay fotogramas suficientes');
+    // Se puede ver a mitad del render: el resto sigue calculándose detrás.
     const people = [...contributors.values()];
     const humans = [...contributors.keys()].filter((id) => id !== LOCAL_ID).length;
-    const seconds = ((runEndedAt - runStartedAt) / 1000).toFixed(1);
+    const seconds = activeSecs().toFixed(1);
     playMovie(blobs, zoomStep, {
-      title: `Renderizado por ${humans} persona${humans === 1 ? '' : 's'} en ${seconds} s`,
-      subtitle: `${sched.tilesDone} trozos · ${sched.totalFrames} fotogramas · sin servidores, de navegador a navegador`,
+      title: `Renderizado por ${humans} dispositivo${humans === 1 ? '' : 's'} en ${seconds} s`,
+      subtitle: `${sched.tilesDone} trozos · ${blobs.length} fotogramas · sin servidores, de navegador a navegador`,
       people,
     });
   });
@@ -340,18 +435,20 @@ export async function renderCoordinator(room: string): Promise<void> {
     let tilesPerSec = 0;
     let fps = 0;
     let speedup = 0;
+    const remoteNow = [...nodes.keys()].filter((id) => id !== LOCAL_ID).length;
+    if (sched.running) peakNodes = Math.max(peakNodes, remoteNow);
     if (runEndedAt) {
       // Terminado: medias de todo el render.
-      const secs = (runEndedAt - runStartedAt) / 1000;
+      const secs = activeSecs();
       tilesPerSec = sched.tilesDone / secs;
-      fps = sched.totalFrames / secs;
+      fps = tilesPerSec / TILES_PER_FRAME;
       speedup = sched.tilesDone / Math.max(1, ...[...contributors.values()].map((c) => c.done));
     } else if (runStartedAt) {
       while (tileTimes.length && t - tileTimes[0].t > RATE_WINDOW_MS) tileTimes.shift();
-      while (frameTimes.length && t - frameTimes[0] > RATE_WINDOW_MS) frameTimes.shift();
-      const window = Math.min(RATE_WINDOW_MS, t - runStartedAt) / 1000;
+      const window = activeSince ? Math.min(RATE_WINDOW_MS, t - activeSince) / 1000 : 0;
       tilesPerSec = window > 0 ? tileTimes.length / window : 0;
-      fps = window > 0 ? frameTimes.length / window : 0;
+      // Derivado de trozos/s: con pocos nodos los fotogramas completos llegan demasiado espaciados para medir.
+      fps = tilesPerSec / TILES_PER_FRAME;
       // ×N: lo que hace el enjambre frente a lo que hace su mejor nodo en el mismo tiempo.
       const perNode = new Map<string, number>();
       tileTimes.forEach((e) => perNode.set(e.nodeId, (perNode.get(e.nodeId) ?? 0) + 1));
@@ -361,7 +458,17 @@ export async function renderCoordinator(room: string): Promise<void> {
     statTiles.textContent = tilesPerSec.toFixed(1);
     statFps.textContent = fps.toFixed(2);
     statFrame.textContent = sched.config ? `${Math.min(sched.displayFrame + 1, sched.totalFrames)} / ${sched.totalFrames}` : '—';
-    statTime.textContent = runStartedAt ? `${(((runEndedAt || (sched.running ? t : runEndedAt || t)) - runStartedAt) / 1000).toFixed(1)} s` : '—';
+    statTime.textContent = runStartedAt ? `${activeSecs().toFixed(1)} s` : '—';
+    if (baseline) {
+      cmpNowNote.textContent = `${remoteNow} nodo${remoteNow === 1 ? '' : 's'}`;
+      if (sched.running || runEndedAt) {
+        cmpNow.textContent = `${fps.toFixed(2)} fps`;
+        cmpGain.textContent = baseline.fps > 0 && fps > 0 ? `×${(fps / baseline.fps).toFixed(1)}` : '';
+      } else {
+        cmpNow.textContent = 'esperando…';
+        cmpGain.textContent = '';
+      }
+    }
     progress.style.width = sched.config ? `${((sched.displayFrame + sched.frameProgress()) / sched.totalFrames) * 100}%` : '0%';
     renderNodes();
     paintNodes();

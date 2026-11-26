@@ -1,85 +1,95 @@
-# Equinox · Guion de la demo
+# Equinox · Guion de la demo (4:30)
 
-## Pitch (3 minutos)
+## Teclas del coordinador
 
-### 0:00 · El problema (20 s)
+| Tecla | Acción |
+|---|---|
+| Espacio | Empezar / pausar / reanudar |
+| Q | Abrir al público: guarda la velocidad actual, pausa y muestra el QR |
+| I | Pantalla "¿Por qué cuesta tanto un fractal?" |
+| W | Ver quién pinta cada trozo |
+| M | Película con lo renderizado hasta ahora |
+| Esc | Cerrar cualquier pantalla superpuesta |
 
-"Para entrenar o ejecutar IA hacen falta GPU, y hoy las tienen unos pocos centros de datos. Mientras tanto, en esta llamada hay cientos de portátiles y móviles con GPU que ahora mismo no están haciendo nada."
+## Guion
 
-### 0:20 · La propuesta (20 s)
+### 0:00–0:30 · El problema
 
-"Equinox convierte esos dispositivos en un único superordenador. Sin instalar nada y sin servidores propios: abres un enlace y tu navegador empieza a calcular, de navegador a navegador."
+"Para la IA hace falta cómputo, y hoy está concentrado en unos pocos centros de datos. Mientras tanto, en esta llamada hay cientos de portátiles y móviles con GPU que ahora mismo no hacen nada."
 
-### 0:40 · Demo en directo (90 s)
+"Equinox convierte esos dispositivos en un único superordenador. Sin instalar nada y sin servidores propios: abres un enlace y tu navegador calcula, de navegador a navegador."
 
-1. Comparte la pantalla del coordinador. Pulsa **QR grande**.
-2. "Escaneadlo con el móvil y pulsad **Aportar mi dispositivo**."
-3. Mientras entran, cierra el QR y señala la lista de nodos: GPU o CPU, conexión directa o por TURN.
-4. Pulsa **▶ Empezar**. "Cada recuadro de color que aparece lo ha calculado el móvil de uno de vosotros."
-5. Marca **Ver quién pinta** unos segundos.
-6. Señala el contador **×N**: "El enjambre va N veces más rápido que el más rápido de vosotros solo."
-7. Al terminar, **🎬 Ver la película**: "Renderizado por N personas en X segundos."
+### 0:30–1:00 · Por qué cuesta (tecla I)
 
-### 2:10 · Cómo funciona (20 s)
+"Lo que vamos a calcular es un fractal de Mandelbrot. Parece sencillo: cada píxel repite `z ← z² + c` hasta que el número se escapa. Pero los píxeles del borde no se escapan nunca y llegan al límite."
 
-"El coordinador reparte trozos de trabajo. Cada navegador los calcula con su GPU usando WebGPU, o con la CPU si no tiene, y devuelve el resultado por WebRTC. Si alguien se va, sus trozos pasan a otro. Los dispositivos rápidos piden más trabajo."
+"Son casi un millón de píxeles, 16 muestras por píxel, miles de iteraciones y 30 fotogramas de zoom: cientos de miles de millones de operaciones. Y cada píxel es independiente: se puede repartir sin que los dispositivos hablen entre sí. Es el mismo patrón que el render 3D, las simulaciones o los embeddings para IA."
 
-### 2:30 · Por qué importa (30 s)
+Esc.
 
-"Hoy es un fractal. El mismo patrón sirve para cualquier trabajo fácil de partir en trozos: render 3D, simulaciones, inferencia de modelos pequeños, embeddings. Cómputo de IA soberano y distribuido: una gigafactoría ciudadana con lo que ya llevamos en el bolsillo."
+### 1:00–1:45 · Fase 1: solo mis dispositivos (Espacio)
 
-Si preguntan por los límites: no sirve para entrenar modelos grandes (demasiado tráfico entre nodos), y en producción haría falta verificar los resultados de nodos desconocidos (recalcular una muestra y comparar).
+"Ahora mismo solo hay 2 dispositivos: mi iPhone, que calcula con su CPU, y un Android, que calcula con su GPU usando WebGPU. Están conectados por internet, sin cables ni red local compartida."
 
-## Lista de comprobación
+Pulsa **Espacio**. "Cada recuadro que aparece lo ha calculado uno de los dos. El borde de color indica cuál." Deja que avance unos 30 s. "Va lento: menos de un fotograma cada diez segundos."
+
+### 1:45–2:30 · Abrir al público (Q)
+
+Pulsa **Q**. El render se pausa, aparece el QR y la comparativa queda fijada con la velocidad de mis 2 dispositivos.
+
+"Escanead el QR y pulsad **Aportar mi dispositivo**. No se instala nada y podéis parar cuando queráis." Espera a que suba el contador de conectados. Ve leyendo el número en voz alta.
+
+### 2:30–3:30 · Fase 2: con el público (Esc, Espacio)
+
+Esc y **Espacio**. "Lo mismo, pero ahora con N dispositivos." Señala la barra de comparación: **antes → ahora, ×N**.
+
+Pulsa **W** unos segundos: "Cada color es uno de vosotros." Vuelve a pulsar **W**.
+
+"Si alguien cierra la pestaña, su trabajo pasa automáticamente a otro. Los dispositivos rápidos piden más trabajo y los lentos menos."
+
+### 3:30–4:00 · Película (M)
+
+Pulsa **M**. "Esto es lo que hemos calculado entre todos." Créditos: "Renderizado por N dispositivos en X segundos". Esc.
+
+### 4:00–4:30 · Cierre
+
+"Hoy es un fractal, pero el patrón sirve para cualquier trabajo que se pueda trocear: render, simulaciones, inferencia de modelos pequeños. Cómputo soberano y distribuido: una gigafactoría ciudadana con lo que llevamos en el bolsillo. Gracias."
+
+## Preparación
 
 ### La víspera
 
-- [ ] Ensayo completo con el iPhone y el Android usando datos móviles.
-- [ ] Comprobar en el dashboard de Cloudflare que TURN tiene tráfico y que la cuenta no tiene alertas.
-- [ ] Decidir cuántos fotogramas usar (ver la tabla de abajo).
+- [ ] Ensayo completo con las teclas y los 2 móviles en datos.
+- [ ] Alerta de 1 $ en Cloudflare (Billable Usage → Set Budget Alert).
 
 ### 15 minutos antes
 
-- [ ] Portátil con cable o wifi buena, enchufado y con las notificaciones silenciadas.
-- [ ] Chrome actualizado. Abrir https://equinox-ed7.pages.dev → **Crear enjambre**. Dejar la pestaña abierta.
-- [ ] Unir los 2 móviles propios: así nunca empieza con 0 nodos.
-- [ ] Dificultad **media**. **"Calcular también aquí"** sin marcar.
-- [ ] En Teams, compartir **solo la ventana del navegador**, no el escritorio.
-- [ ] Tener en el chat de Teams el enlace de la sala ya copiado, por si alguien no puede escanear.
+- [ ] Portátil enchufado, notificaciones silenciadas, Chrome actualizado.
+- [ ] Abrir https://equinox-ed7.pages.dev → **Crear enjambre**. Nada de QR en pantalla todavía.
+- [ ] **Copiar enlace** y abrirlo en el iPhone y el Android con datos. Pulsar **Aportar mi dispositivo** en los dos.
+- [ ] Dificultad **media**, **30 fotogramas** (con muchos participantes, 60). **"Calcular también aquí" sin marcar.**
+- [ ] Pantalla del móvil sin bloqueo automático durante la demo (si se bloquea, se pausa y devuelve el trabajo).
+- [ ] En Teams, compartir **solo la ventana del navegador**.
+- [ ] Hacer clic en el fondo de la página para que las teclas funcionen.
 
-### Fotogramas según el público
+### Qué esperar con los números
 
-| Nodos conectados | Fotogramas | Duración aproximada en "media" |
-|---|---|---|
-| 2–5 | 30 | 1–2 min |
-| 10–30 | 60 | 1 min |
-| 30–80 | 90 o 150 | 1–2 min |
-
-Si va lento, pulsa **⏸ Pausar** y cambia los fotogramas: el render vuelve a empezar desde 0.
+- Fase 1: unos 0,05–0,1 fps con 2 móviles en "media".
+- Fase 2: crece con la gente. Cada móvil aporta más o menos lo mismo que uno de los tuyos.
+- El ×N de la barra de comparación es fps con público ÷ fps de la fase 1.
+- El render de 30 fotogramas no termina en la demo con pocos nodos. No importa: **M** enseña la película de los fotogramas ya terminados.
 
 ### Plan B
 
-- **No entra nadie o la red falla:** marca **"Calcular también aquí"** (el portátil calcula con su GPU y la demo sigue) y enseña los 2 móviles propios.
-- **"La sala no existe"** en los móviles: la pestaña del coordinador se ha recargado o se ha caído. Crea una sala nueva y vuelve a mostrar el QR.
-- **"Esa sala ya tiene coordinador":** hay otra pestaña con la misma sala abierta. Ciérrala o crea una sala nueva.
-- **Un iPhone sale como CPU:** es lo esperado (Safari activa WebGPU de serie solo desde iOS 26). Aporta igualmente.
-- **"El enjambre está lleno":** se ha alcanzado el aforo. Los que esperan entran solos cuando alguien se va.
+- **No entra nadie o falla la red:** marca **"Calcular también aquí"**. La GPU del portátil se une y la velocidad sube mucho. Explícalo como "esto es lo que aporta un solo portátil con GPU".
+- **"La sala no existe" en los móviles:** se ha recargado el coordinador. Crea una sala nueva, vuelve a unir los móviles y pulsa Q.
+- **"El enjambre está lleno":** se ha alcanzado el aforo (80). Los que esperan entran solos cuando alguien se va.
+- **Un iPhone sale como CPU:** es normal. Safari solo trae WebGPU de serie desde iOS 26.
 
-## Si se conectan muchas personas (400 en Teams)
+## Aforo y coste
 
-- **Aforo de 80 nodos por defecto.** A partir de ahí, los móviles muestran "El enjambre está lleno" y vuelven a intentarlo cada 20–40 s. Se cambia con `?max=N` en la URL del coordinador.
-- **Probado con 80 nodos simulados** al ritmo de un móvil: 99 % de eficiencia, ×78, sin bajas y el coordinador sin bloqueos.
-- **No subir de ~150 sin probar antes.** El límite duro de Chrome son 500 conexiones WebRTC por página, y cada nodo consume memoria y CPU del portátil.
-- **Señalización:** se usa el servidor público gratuito de PeerJS, sin garantías. Con cientos de conexiones a la vez podría limitar. Plan B: servidor PeerJS propio.
-- **Experiencia:** con 80 nodos el render de 150 fotogramas dura poco más de un minuto. Con más gente no va más rápido, porque el aforo limita.
+- Aforo de 80 nodos por defecto (`?max=N` en la URL del coordinador). Probado con 80 nodos simulados: 99 % de eficiencia, sin bajas.
+- TURN de Cloudflare: 1.000 GB/mes gratis, luego 0,05 $/GB. Una demo mueve unos 0,2 GB como mucho.
+- Coste en el dashboard: **Manage Account → Billing → Billable Usage**. Alerta: **Set Budget Alert** en esa página.
 
-## Coste de TURN (Cloudflare Realtime)
-
-- **Gratis hasta 1.000 GB al mes** de tráfico saliente de Cloudflare hacia los clientes. Después, 0,05 $/GB. El tráfico entrante es gratis y STUN es gratis e ilimitado.
-- **Medido:** un render de 30 fotogramas en "media" mueve 11 MB de imagen hacia el coordinador. Una demo de 150 fotogramas, unos 55 MB; aunque todo pasara por TURN y con el doble de margen por cabeceras, unos 0,2 GB.
-- **Hacen falta miles de demos para llegar al límite gratuito.**
-- **Si la cuenta no tiene método de pago,** no hay cargo posible. **Si lo tiene,** Cloudflare factura el exceso sin cortar el servicio: los límites de gasto que bloquean solo existen para Workers y Durable Objects, no para TURN.
-- **Dónde mirarlo en el dashboard:**
-  - Coste: **Manage Account → Billing → Billable Usage**. Gráfico de coste diario por producto y tabla con uso total, uso facturable (por encima de lo gratuito) y coste. Solo para cuentas de pago por uso.
-  - Alerta: en esa misma página, **Set Budget Alert** con un umbral en dólares (por ejemplo, 1 $). También en **Notifications → Add → Budget Alert**. Avisa por email; no bloquea.
-  - Tráfico TURN en detalle (bytes y conexiones por minuto): solo por la API GraphQL de analítica (`callsTurnUsageAdaptiveGroups`). Los datos tardan unos 30 s en aparecer.
+Para preguntas técnicas, ver `ARCHITECTURE.md`.

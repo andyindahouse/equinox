@@ -14,9 +14,14 @@ export class FilmStrip {
     canvas.toBlob((blob) => blob && (target[frame] = blob), 'image/webp', 0.88);
   }
 
-  ready(total: number): Blob[] | null {
-    const blobs = this.frames.slice(0, total);
-    return blobs.length === total && blobs.every(Boolean) ? (blobs as Blob[]) : null;
+  // Fotogramas consecutivos desde el 0 ya comprimidos: la película se puede ver sin terminar el render.
+  available(): Blob[] {
+    const out: Blob[] = [];
+    for (const blob of this.frames) {
+      if (!blob) break;
+      out.push(blob);
+    }
+    return out;
   }
 }
 

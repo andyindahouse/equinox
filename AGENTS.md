@@ -16,7 +16,8 @@ Prototipo de hackathon de un día. Prioriza que funcione en la demo sobre la per
 - `src/coordinator/` y `src/worker/`: cada pantalla.
 - `tests/`: pruebas de extremo a extremo con Playwright (`smoke`, `solo`, `swarm`, `local`, `load`).
 - Parámetros de URL para pruebas: `?relay` (solo TURN), `?cpu`, `?fake=ms` (motor simulado), `?auto` (el worker empieza sin pulsar), `?max=N` (aforo del coordinador).
-- `DEMO.md`: guion del pitch, checklist y coste de TURN.
+- `DEMO.md`: guion de 4:30, teclas, checklist y coste de TURN. `ARCHITECTURE.md`: arquitectura y respuestas a preguntas.
+- `tests/demo.mjs`: ensaya el guion (2 nodos → Q → público → comparativa → película).
 
 ## Comandos
 

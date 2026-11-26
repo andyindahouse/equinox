@@ -3,6 +3,7 @@ import type { Quality, TileJob, View } from './types';
 export const FRAME_W = 1280;
 export const FRAME_H = 720;
 export const TILE = 64;
+export const TILES_PER_FRAME = Math.ceil(FRAME_W / TILE) * Math.ceil(FRAME_H / TILE);
 
 // Valle del caballito de mar: con detalle en todos los niveles de zoom.
 export const TARGET = { cx: -0.743643887037151, cy: 0.13182590420533 };

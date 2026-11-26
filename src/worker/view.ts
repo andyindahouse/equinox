@@ -166,7 +166,13 @@ export async function renderWorker(room: string): Promise<void> {
         status.className = 'pill warn';
       } else if (msg.t === 'welcome') badge.style.background = msg.color;
       else if (msg.t === 'stats') {
-        const state = msg.running ? `fotograma ${Math.min(msg.frame + 1, msg.totalFrames)}/${msg.totalFrames}` : msg.totalFrames && msg.frame >= msg.totalFrames ? 'render terminado 🎉' : 'esperando a que empiece';
+        const state = msg.running
+          ? `fotograma ${Math.min(msg.frame + 1, msg.totalFrames)}/${msg.totalFrames}`
+          : !msg.totalFrames
+            ? 'esperando a que empiece'
+            : msg.frame >= msg.totalFrames
+              ? 'render terminado 🎉'
+              : 'en pausa, enseguida seguimos';
         swarm.textContent = `${msg.nodes} nodo${msg.nodes === 1 ? '' : 's'} · ${msg.tilesPerSec.toFixed(1)} trozos/s · ${state}`;
         if (runner && msg.total > 0) share.textContent = `trozos calculados por ti · ${((msg.mine / msg.total) * 100).toFixed(0)} % del total`;
       } else runner?.handle(msg);

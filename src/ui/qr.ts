@@ -8,7 +8,7 @@ export function qrCanvas(text: string, size: number): HTMLCanvasElement {
 }
 
 // QR a pantalla completa: pensado para compartir pantalla en Teams y que la gente lo escanee desde su móvil.
-export function showBigQr(url: string, room: string): void {
+export function showBigQr(url: string, room: string, extra?: HTMLElement): void {
   const size = Math.min(window.innerWidth, window.innerHeight) * 0.7;
   const close = () => {
     overlay.remove();
@@ -21,6 +21,7 @@ export function showBigQr(url: string, room: string): void {
     h('h2', {}, 'Escanea y aporta tu dispositivo'),
     qrCanvas(url, Math.round(size)),
     h('p', { class: 'qr-url' }, `${location.host}  ·  código `, h('strong', {}, room)),
+    extra,
   );
   document.body.append(overlay);
   document.addEventListener('keydown', onKey);
