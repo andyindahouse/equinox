@@ -28,12 +28,12 @@ for (const [i, p] of pages.entries()) {
 }
 
 await coord.waitForFunction((n) => document.querySelectorAll('.nodes li').length === n, workers, { timeout: 15000 });
-console.log('nodos en coordinador:', await coord.locator('.big').textContent());
+console.log('nodos en coordinador:', await coord.locator('.stat strong').first().textContent());
 
 // Un worker se va: el coordinador debe quitarlo.
 await pages[0].context().close();
 await coord.waitForFunction((n) => document.querySelectorAll('.nodes li').length === n, workers - 1, { timeout: 15000 });
-console.log('tras cerrar w0:', await coord.locator('.big').textContent());
+console.log('tras cerrar w0:', await coord.locator('.stat strong').first().textContent());
 
 await browser.close();
 console.log('OK');

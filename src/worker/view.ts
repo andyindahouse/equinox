@@ -85,6 +85,7 @@ export async function renderWorker(room: string): Promise<void> {
   let conn: DataConnection | undefined;
   let heartbeat: number | undefined;
   let retry = 0;
+  let fullUntil = 0;
   let engine: Engine | null = null;
   let runner: Runner | null = null;
   let ready: WorkerMsg | null = null;
@@ -158,7 +159,12 @@ export async function renderWorker(room: string): Promise<void> {
     });
     c.on('data', (raw) => {
       const msg = raw as CoordMsg;
-      if (msg.t === 'welcome') badge.style.background = msg.color;
+      if (msg.t === 'full') {
+        // Lleno: esperar y volver a intentar con algo de azar para no llegar todos a la vez.
+        fullUntil = Date.now() + 20000 + Math.random() * 20000;
+        status.textContent = `El enjambre está lleno (${msg.max} nodos). Te avisamos si queda hueco…`;
+        status.className = 'pill warn';
+      } else if (msg.t === 'welcome') badge.style.background = msg.color;
       else if (msg.t === 'stats') {
         const state = msg.running ? `fotograma ${Math.min(msg.frame + 1, msg.totalFrames)}/${msg.totalFrames}` : msg.totalFrames && msg.frame >= msg.totalFrames ? 'render terminado 🎉' : 'esperando a que empiece';
         swarm.textContent = `${msg.nodes} nodo${msg.nodes === 1 ? '' : 's'} · ${msg.tilesPerSec.toFixed(1)} trozos/s · ${state}`;
@@ -173,10 +179,16 @@ export async function renderWorker(room: string): Promise<void> {
     if (c !== conn) return;
     conn = undefined;
     clearInterval(heartbeat);
+    const wait = fullUntil - Date.now();
+    if (wait > 0) {
+      setTimeout(connect, wait);
+      return;
+    }
     retry++;
     status.textContent = 'Conexión perdida, reintentando…';
     status.className = 'pill warn';
-    setTimeout(connect, Math.min(1000 * retry, 5000));
+    // Con azar: si cae el coordinador, que no vuelvan cientos de móviles en el mismo instante.
+    setTimeout(connect, Math.min(1000 * retry, 8000) * (0.5 + Math.random()));
   };
 
   peer.on('error', (err) => {

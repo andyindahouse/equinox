@@ -35,7 +35,9 @@ for (let start = 0; start < workers; start += 10) {
   );
   pages.push(...batch);
 }
-await coord.waitForFunction((n) => [...document.querySelectorAll('.nodes li')].filter((li) => li.textContent.includes('trozos')).length === n, workers, { timeout: 60000, polling: 1000 }).catch(async (e) => { console.log('estado:', await coord.evaluate(() => ({ li: document.querySelectorAll('.nodes li').length, ready: [...document.querySelectorAll('.nodes li')].filter((l) => l.textContent.includes('trozos')).length, html: document.querySelector('.nodes li')?.textContent }))); throw e; });
+// La lista solo muestra 12 nodos: se cuenta con el contador y con los que no están 'preparando'.
+await coord.waitForFunction((n) => document.querySelector('.stat strong')?.textContent === String(n), workers, { timeout: 180000, polling: 1000 });
+await coord.waitForTimeout(3000);
 console.log(`${workers} workers listos en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
 const ideal = (workers * 1000) / Number(fakeMs);

@@ -194,7 +194,8 @@ export class Scheduler {
 
   private enqueueFrames(): void {
     if (!this.config) return;
-    const lookahead = this.config.lookahead ?? 2;
+    // Con muchos nodos, un fotograma (240 trozos) no basta para tenerlos a todos ocupados.
+    const lookahead = this.config.lookahead ?? 2 + Math.floor(this.nodes.size / 40);
     while (this.nextFrame < this.totalFrames && this.nextFrame < this.displayFrame + lookahead) {
       const frame = this.nextFrame++;
       const view = frameView(frame, this.totalFrames);

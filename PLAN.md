@@ -28,7 +28,7 @@ Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con 
 | H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ✅ validado con iPhone + Android por TURN (30 fotogramas en 47 s) |
 | H4 | Zoom animado, contadores, ×N, película final | ✅ |
 | H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ✅ |
-| H6 | Margen, ensayo y pitch | ⏳ |
+| H6 | Margen, ensayo y pitch | ✅ guion y checklist en DEMO.md · QR · aforo |
 | Extra | Verificación por recálculo y nodo tramposo, QR, embeddings con transformers.js | — |
 
 Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo hasta arreglar la red.
@@ -60,6 +60,13 @@ Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo h
 - Usar `pnpm preview` (no `pnpm dev`) para más de 10 workers: el servidor de Vite no aguanta tantas conexiones.
 - Con más de ~30 pestañas en un único Chromium de prueba se pierden latidos: es el arnés, no la app. load.mjs abre un navegador por cada 10 workers.
 - Nodo local: antes comprimía en JPEG en serie (13 ms/trozo frente a 1,5 ms de cálculo). Ahora va sin comprimir: 59 → 650 trozos/s.
+
+## Aforo (400 personas en Teams)
+
+- Aforo por defecto 80 nodos (`?max=N`). Los que sobran ven "lleno" y reintentan cada 20–40 s.
+- 80 nodos simulados a 300 ms/trozo: 99 % de eficiencia, ×78, sin bajas.
+- Lista de nodos limitada a 12 y repintada cada 0,5 s; estadísticas a workers cada 2 s con más de 30 nodos.
+- Límite duro de Chrome: 500 RTCPeerConnection por página.
 
 ## Configuración de la demo
 

@@ -5,9 +5,10 @@ import { benchmark, createEngine } from '../compute/engine';
 import { DIFFICULTIES, MAX_ZOOM } from '../compute/frames';
 import { connectionKind, forceRelay, type ConnectionKind } from '../net/ice';
 import { errorType, openPeer } from '../net/peer';
-import { NODE_TIMEOUT_MS, type CoordMsg, type WorkerMsg } from '../net/protocol';
+import { DEFAULT_MAX_NODES, NODE_TIMEOUT_MS, type CoordMsg, type WorkerMsg } from '../net/protocol';
 import { coordinatorPeerId, joinUrl } from '../net/room';
 import { copyText, h, mount, toast } from '../ui/dom';
+import { qrCanvas, showBigQr } from '../ui/qr';
 import { Runner } from '../worker/runner';
 import { Mosaic } from './mosaic';
 import { FilmStrip, playMovie, type Contributor } from './movie';
@@ -16,6 +17,9 @@ import { Scheduler } from './scheduler';
 const PALETTE = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c', '#2ec4b6', '#f15bb5', '#9ef01a', '#00bbf9', '#fee440', '#e76f51'];
 const LOCAL_ID = 'local';
 const RATE_WINDOW_MS = 5000;
+const LIST_LIMIT = 12;
+// `?max=N` cambia el aforo del enjambre.
+const MAX_NODES = Number(new URLSearchParams(location.search).get('max')) || DEFAULT_MAX_NODES;
 
 interface SwarmNode {
   nodeId: string;
@@ -44,6 +48,10 @@ export async function renderCoordinator(room: string): Promise<void> {
   let runStartedAt = 0;
   let runEndedAt = 0;
   let localRunner: Runner | null = null;
+  let rejected = 0;
+  // Bytes de imagen recibidos: para estimar el tráfico de red (y de TURN).
+  let rxBytes = 0;
+  let listDirty = true;
 
   // UI
   const status = h('span', { class: 'pill' }, 'Conectando…');
@@ -58,6 +66,8 @@ export async function renderCoordinator(room: string): Promise<void> {
   const progress = h('div', { class: 'bar-fill' });
   const list = h('ul', { class: 'nodes' });
   const empty = h('p', { class: 'muted small' }, 'Aún no hay nadie. Comparte el enlace.');
+  const listMore = h('p', { class: 'muted small' }, '');
+  const capacity = h('p', { class: 'muted small' }, `Aforo: ${MAX_NODES} nodos`);
   const difficulty = h('select', {}, ...Object.keys(DIFFICULTIES).map((k) => h('option', { value: k }, `Dificultad ${k}`)));
   difficulty.value = 'media';
   const frames = h('select', {}, ...[30, 60, 90, 150].map((n) => h('option', { value: String(n) }, `${n} fotogramas`)));
@@ -96,8 +106,15 @@ export async function renderCoordinator(room: string): Promise<void> {
         h(
           'aside',
           { class: 'side' },
-          h('section', { class: 'card share' }, h('p', { class: 'muted small' }, 'Únete desde tu móvil'), h('code', { class: 'link' }, url), h('button', { onclick: () => copyText(url) }, 'Copiar enlace')),
-          h('section', { class: 'card' }, h('p', { class: 'muted small' }, 'Nodos'), empty, list),
+          h(
+            'section',
+            { class: 'card share' },
+            h('p', { class: 'muted small' }, 'Escanea o abre el enlace en tu móvil'),
+            h('button', { class: 'qr-button', title: 'Ampliar', onclick: () => showBigQr(url, room) }, qrCanvas(url, 260)),
+            h('code', { class: 'link' }, url),
+            h('div', { class: 'row' }, h('button', { onclick: () => copyText(url) }, 'Copiar enlace'), h('button', { onclick: () => showBigQr(url, room) }, 'QR grande')),
+          ),
+          h('section', { class: 'card' }, h('p', { class: 'muted small' }, 'Nodos'), empty, list, listMore, capacity),
         ),
       ),
     ),
@@ -118,12 +135,20 @@ export async function renderCoordinator(room: string): Promise<void> {
   const pumpAll = () => nodes.forEach((n) => pump(n.nodeId));
 
   // Lista de nodos
-  const renderNodes = () => {
+  // Solo marca: se pinta en el bucle de estado (con cientos de nodos, repintar en cada mensaje bloquearía el hilo).
+  const renderNodes = () => (listDirty = true);
+  const paintNodes = () => {
+    if (!listDirty) return;
+    listDirty = false;
     empty.hidden = nodes.size > 0;
-    statNodes.textContent = String([...nodes.values()].filter((n) => n.nodeId !== LOCAL_ID).length);
+    const remote = [...nodes.values()].filter((n) => n.nodeId !== LOCAL_ID).length;
+    statNodes.textContent = String(remote);
+    const sorted = [...nodes.values()].sort((a, b) => (sched.nodes.get(b.nodeId)?.done ?? 0) - (sched.nodes.get(a.nodeId)?.done ?? 0));
+    listMore.textContent = sorted.length > LIST_LIMIT ? `y ${sorted.length - LIST_LIMIT} más…` : '';
+    capacity.textContent = `Aforo: ${remote}/${MAX_NODES} nodos${rejected ? ` · ${rejected} en espera` : ''}`;
     list.replaceChildren(
-      ...[...nodes.values()]
-        .sort((a, b) => (sched.nodes.get(b.nodeId)?.done ?? 0) - (sched.nodes.get(a.nodeId)?.done ?? 0))
+      ...sorted
+        .slice(0, LIST_LIMIT)
         .map((n) => {
           const s = sched.nodes.get(n.nodeId);
           const state = !s?.ready ? 'preparando' : s.paused ? 'en pausa' : s.stalled ? 'sin respuesta' : `${s.done} trozos`;
@@ -154,6 +179,7 @@ export async function renderCoordinator(room: string): Promise<void> {
         renderNodes();
         break;
       case 'result': {
+        rxBytes += msg.data.byteLength;
         const res = sched.complete(nodeId, msg.id, msg.ms);
         res.cancel.forEach((c) => send(c.nodeId, { t: 'cancel', ids: c.ids }));
         pump(nodeId);
@@ -168,6 +194,7 @@ export async function renderCoordinator(room: string): Promise<void> {
         const finished = sched.finished && !runEndedAt;
         if (finished) {
           runEndedAt = now;
+          console.info(`[coord] ${(rxBytes / 1e6).toFixed(2)} MB de imagen recibidos en ${sched.tilesDone} trozos`);
           if (localRunner?.done) {
             const { render, encode } = localRunner.timing;
             console.info(`[local] ${localRunner.done} trozos · cálculo ${(render / localRunner.done).toFixed(1)} ms · compresión ${(encode / localRunner.done).toFixed(1)} ms por trozo`);
@@ -293,6 +320,7 @@ export async function renderCoordinator(room: string): Promise<void> {
 
   // Bucle de estado: plazos, ritmo y estadísticas.
   let lastTick = Date.now();
+  let statsTick = 0;
   setInterval(() => {
     const now = Date.now();
     // Si este hilo estuvo bloqueado, los latidos pendientes aún no se han procesado: no expulsar a nadie por ello.
@@ -336,7 +364,11 @@ export async function renderCoordinator(room: string): Promise<void> {
     statTime.textContent = runStartedAt ? `${(((runEndedAt || (sched.running ? t : runEndedAt || t)) - runStartedAt) / 1000).toFixed(1)} s` : '—';
     progress.style.width = sched.config ? `${((sched.displayFrame + sched.frameProgress()) / sched.totalFrames) * 100}%` : '0%';
     renderNodes();
+    paintNodes();
 
+    // Con muchos nodos, las estadísticas a los workers se mandan cada 2 s en vez de cada 0,5 s.
+    statsTick++;
+    if (nodes.size > 30 && statsTick % 4) return;
     nodes.forEach((n) => {
       if (n.nodeId === LOCAL_ID) return;
       send(n.nodeId, {
@@ -374,8 +406,16 @@ export async function renderCoordinator(room: string): Promise<void> {
     conn.on('data', async (raw) => {
       const msg = raw as WorkerMsg;
       if (msg.t === 'hello') {
+        const previous = nodes.get(msg.nodeId);
+        const remote = [...nodes.keys()].filter((id) => id !== LOCAL_ID).length;
+        if (!previous && remote >= MAX_NODES) {
+          rejected++;
+          renderNodes();
+          conn.send({ t: 'full', max: MAX_NODES } satisfies CoordMsg);
+          setTimeout(() => conn.close(), 1000);
+          return;
+        }
         nodeId = msg.nodeId;
-        const previous = nodes.get(nodeId);
         if (previous?.conn && previous.conn !== conn) previous.conn.close();
         const node: SwarmNode = {
           nodeId,

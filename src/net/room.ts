@@ -10,8 +10,10 @@ export function newRoomCode(): string {
 // El servidor público de PeerJS es compartido: el prefijo evita colisiones con otros usuarios.
 export const coordinatorPeerId = (room: string): string => `equinox-v1-${room}`;
 
+// Solo `?relay` pasa al worker: el resto de parámetros son del coordinador y alargarían el QR.
 export function joinUrl(room: string): string {
-  return `${location.origin}${location.pathname}${location.search}#join=${room}`;
+  const relay = new URLSearchParams(location.search).has('relay') ? '?relay' : '';
+  return `${location.origin}${location.pathname}${relay}#join=${room}`;
 }
 
 export const randomId = (): string => crypto.randomUUID().slice(0, 8);

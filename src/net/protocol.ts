@@ -35,7 +35,10 @@ export type CoordMsg =
   | { t: 'welcome'; color: string; index: number }
   | { t: 'task'; task: Task }
   | { t: 'cancel'; ids: number[] }
+  | { t: 'full'; max: number }
   | ({ t: 'stats' } & SwarmStats);
 
 export const HEARTBEAT_MS = 2000;
 export const NODE_TIMEOUT_MS = 10000;
+// Por debajo del límite de Chrome (500 RTCPeerConnection por página) y de lo que aguanta un portátil.
+export const DEFAULT_MAX_NODES = 80;

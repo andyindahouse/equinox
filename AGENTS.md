@@ -15,7 +15,8 @@ Prototipo de hackathon de un día. Prioriza que funcione en la demo sobre la per
 - `src/compute/`: detección de dispositivo y cálculo (GPU/CPU).
 - `src/coordinator/` y `src/worker/`: cada pantalla.
 - `tests/`: pruebas de extremo a extremo con Playwright (`smoke`, `solo`, `swarm`, `local`, `load`).
-- Parámetros de URL para pruebas: `?relay` (solo TURN), `?cpu`, `?fake=ms` (motor simulado), `?auto` (el worker empieza sin pulsar).
+- Parámetros de URL para pruebas: `?relay` (solo TURN), `?cpu`, `?fake=ms` (motor simulado), `?auto` (el worker empieza sin pulsar), `?max=N` (aforo del coordinador).
+- `DEMO.md`: guion del pitch, checklist y coste de TURN.
 
 ## Comandos
 
