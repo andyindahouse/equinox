@@ -25,8 +25,8 @@ Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con 
 |---|---|---|
 | H1 | Esqueleto, PeerJS en estrella, "Copiar enlace", lista de nodos, detección GPU/CPU, `/api/turn`, prueba con Playwright | ✅ desplegado en https://equinox-ed7.pages.dev con TURN · ⏳ prueba con móviles |
 | H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ✅ |
-| H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ✅ local (tests/swarm.mjs) · ⏳ móviles |
-| H4 | Zoom animado, contadores, ×N, película final | ⏳ |
+| H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ✅ validado con iPhone + Android por TURN (30 fotogramas en 47 s) |
+| H4 | Zoom animado, contadores, ×N, película final | ✅ |
 | H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ⏳ |
 | H6 | Margen, ensayo y pitch | ⏳ |
 | Extra | Verificación por recálculo y nodo tramposo, QR, embeddings con transformers.js | — |
@@ -44,6 +44,8 @@ Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo h
 
 - El benchmark de trozo pequeño no predice el rendimiento real en GPU móvil: el planificador usa el tiempo medio real por trozo.
 - El coordinador no calcula por defecto (casilla "Calcular también aquí"): su GPU eclipsaría a los móviles.
+- ×N = trozos del enjambre ÷ trozos de su mejor nodo en la misma ventana: no depende de ninguna referencia externa.
+- En dificultad baja la CPU del iPhone (10 ms/trozo) supera a la GPU del Android (22 ms): domina el coste fijo por trozo. Para la demo, media o superior.
 - Los trozos viajan en JPEG (~3–5 KB) para no saturar al coordinador.
 
 ## Dispositivos de prueba

@@ -78,7 +78,19 @@ main.coord.wide { max-width: 1500px; }
 .canvas-wrap .frame { border-radius: 0; }
 .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #00bbf9); transition: width .4s; }
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+.stat.hero { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, var(--panel)), var(--panel)); border-color: var(--accent); }
+.stat.hero strong { color: #fff; }
+
+.movie { position: fixed; inset: 0; background: #000; z-index: 10; display: grid; grid-template-rows: 1fr auto; }
+.movie-stage { display: grid; place-items: center; min-height: 0; }
+.movie-canvas { max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; }
+.movie-credits { padding: 1rem 2rem 1.5rem; text-align: center; background: linear-gradient(transparent, #0b0d17 40%); }
+.movie-credits h2 { font-size: 1.8rem; margin-bottom: .25rem; }
+.movie-people { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
+.chip { border: 2px solid; border-radius: 999px; padding: .2rem .7rem; font-size: .9rem; }
+.movie-close { position: absolute; top: 1rem; right: 1rem; background: rgba(255, 255, 255, .15); }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem; display: grid; }
 .stat strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
 .controls { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }

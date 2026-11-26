@@ -7,9 +7,10 @@ import { connectionKind, forceRelay, type ConnectionKind } from '../net/ice';
 import { errorType, openPeer } from '../net/peer';
 import { NODE_TIMEOUT_MS, type CoordMsg, type WorkerMsg } from '../net/protocol';
 import { coordinatorPeerId, joinUrl } from '../net/room';
-import { copyText, h, mount } from '../ui/dom';
+import { copyText, h, mount, toast } from '../ui/dom';
 import { Runner } from '../worker/runner';
 import { Mosaic } from './mosaic';
+import { FilmStrip, playMovie, type Contributor } from './movie';
 import { Scheduler } from './scheduler';
 
 const PALETTE = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c', '#2ec4b6', '#f15bb5', '#9ef01a', '#00bbf9', '#fee440', '#e76f51'];
@@ -33,7 +34,11 @@ export async function renderCoordinator(room: string): Promise<void> {
   const sched = new Scheduler();
   const mosaic = new Mosaic();
   const nodes = new Map<string, SwarmNode>();
-  const tileTimes: number[] = [];
+  const film = new FilmStrip();
+  const contributors = new Map<string, Contributor>();
+  const tileTimes: Array<{ t: number; nodeId: string }> = [];
+  let zoomStep = 1;
+  let decodeChain: Promise<void> = Promise.resolve();
   const frameTimes: number[] = [];
   let colorIndex = 0;
   let runStartedAt = 0;
@@ -47,6 +52,9 @@ export async function renderCoordinator(room: string): Promise<void> {
   const statFps = h('strong', {}, '0');
   const statFrame = h('strong', {}, '—');
   const statTime = h('strong', {}, '—');
+  const statSpeedup = h('strong', {}, '—');
+  const speedupNote = h('span', { class: 'muted small' }, 'más rápido que el mejor dispositivo solo');
+  const movieBtn = h('button', { disabled: '' }, '🎬 Ver la película');
   const progress = h('div', { class: 'bar-fill' });
   const list = h('ul', { class: 'nodes' });
   const empty = h('p', { class: 'muted small' }, 'Aún no hay nadie. Comparte el enlace.');
@@ -73,13 +81,14 @@ export async function renderCoordinator(room: string): Promise<void> {
           { class: 'stage' },
           h('div', { class: 'canvas-wrap' }, mosaic.canvas),
           h('div', { class: 'bar' }, progress),
-          h('div', { class: 'stats' }, stat('nodos', statNodes), stat('trozos/s', statTiles), stat('fotogramas/s', statFps), stat('fotograma', statFrame), stat('tiempo', statTime)),
+          h('div', { class: 'stats' }, stat('nodos', statNodes), h('div', { class: 'stat hero' }, statSpeedup, speedupNote), stat('trozos/s', statTiles), stat('fotogramas/s', statFps), stat('fotograma', statFrame), stat('tiempo', statTime)),
           h(
             'div',
             { class: 'controls' },
             difficulty,
             frames,
             startBtn,
+            movieBtn,
             h('label', { class: 'check' }, localBox, 'Calcular también aquí'),
             h('label', { class: 'check' }, ownersBox, 'Ver quién pinta'),
           ),
@@ -150,16 +159,24 @@ export async function renderCoordinator(room: string): Promise<void> {
         pump(nodeId);
         if (!res.accepted || !res.task) return;
         const now = performance.now();
-        tileTimes.push(now);
+        tileTimes.push({ t: now, nodeId });
         res.framesCompleted.forEach(() => frameTimes.push(now));
+        const c = contributors.get(nodeId) ?? { emoji: node.emoji, name: node.name, color: node.color, done: 0 };
+        c.done++;
+        contributors.set(nodeId, c);
         const { task } = res;
-        const image = await decodeTile(msg.format, msg.data, task.job.w, task.job.h);
-        mosaic.draw(task.frame, task.job, image, node.color);
-        if (res.framesCompleted.length) mosaic.advance(res.framesCompleted);
-        if (sched.finished && !runEndedAt) {
-          runEndedAt = performance.now();
-          startBtn.textContent = '▶ Repetir';
-        }
+        const finished = sched.finished && !runEndedAt;
+        if (finished) runEndedAt = now;
+        // En cadena: un fotograma no se da por terminado antes de pintar todos sus trozos.
+        const decoding = decodeTile(msg.format, msg.data, task.job.w, task.job.h);
+        decodeChain = decodeChain.then(async () => {
+          mosaic.draw(task.frame, task.job, await decoding, node.color);
+          if (res.framesCompleted.length) mosaic.advance(res.framesCompleted);
+          if (finished) {
+            startBtn.textContent = '▶ Repetir';
+            movieBtn.disabled = false;
+          }
+        }).catch((err) => console.error(err));
         break;
       }
       case 'error':
@@ -215,7 +232,11 @@ export async function renderCoordinator(room: string): Promise<void> {
     }
     const totalFrames = Number(frames.value);
     sched.start({ totalFrames, difficulty: DIFFICULTIES[difficulty.value] });
-    mosaic.reset(Math.pow(MAX_ZOOM, 1 / (totalFrames - 1)));
+    zoomStep = Math.pow(MAX_ZOOM, 1 / (totalFrames - 1));
+    mosaic.reset(zoomStep);
+    film.reset();
+    contributors.clear();
+    movieBtn.disabled = true;
     tileTimes.length = 0;
     frameTimes.length = 0;
     runStartedAt = performance.now();
@@ -231,6 +252,19 @@ export async function renderCoordinator(room: string): Promise<void> {
   };
   difficulty.addEventListener('change', resetRun);
   frames.addEventListener('change', resetRun);
+  mosaic.onFrame = (frame, canvas) => film.add(frame, canvas);
+  movieBtn.addEventListener('click', () => {
+    const blobs = film.ready(sched.totalFrames);
+    if (!blobs) return toast('La película aún se está preparando…');
+    const people = [...contributors.values()];
+    const humans = [...contributors.keys()].filter((id) => id !== LOCAL_ID).length;
+    const seconds = ((runEndedAt - runStartedAt) / 1000).toFixed(1);
+    playMovie(blobs, zoomStep, {
+      title: `Renderizado por ${humans} persona${humans === 1 ? '' : 's'} en ${seconds} s`,
+      subtitle: `${sched.tilesDone} trozos · ${sched.totalFrames} fotogramas · sin servidores, de navegador a navegador`,
+      people,
+    });
+  });
   ownersBox.addEventListener('change', () => (mosaic.showOwners = ownersBox.checked));
 
   localBox.addEventListener('change', async () => {
@@ -258,11 +292,27 @@ export async function renderCoordinator(room: string): Promise<void> {
     pumpAll();
 
     const t = performance.now();
-    while (tileTimes.length && t - tileTimes[0] > RATE_WINDOW_MS) tileTimes.shift();
-    while (frameTimes.length && t - frameTimes[0] > RATE_WINDOW_MS) frameTimes.shift();
-    const window = Math.min(RATE_WINDOW_MS, t - runStartedAt) / 1000;
-    const tilesPerSec = window > 0 ? tileTimes.length / window : 0;
-    const fps = window > 0 ? frameTimes.length / window : 0;
+    let tilesPerSec = 0;
+    let fps = 0;
+    let speedup = 0;
+    if (runEndedAt) {
+      // Terminado: medias de todo el render.
+      const secs = (runEndedAt - runStartedAt) / 1000;
+      tilesPerSec = sched.tilesDone / secs;
+      fps = sched.totalFrames / secs;
+      speedup = sched.tilesDone / Math.max(1, ...[...contributors.values()].map((c) => c.done));
+    } else if (runStartedAt) {
+      while (tileTimes.length && t - tileTimes[0].t > RATE_WINDOW_MS) tileTimes.shift();
+      while (frameTimes.length && t - frameTimes[0] > RATE_WINDOW_MS) frameTimes.shift();
+      const window = Math.min(RATE_WINDOW_MS, t - runStartedAt) / 1000;
+      tilesPerSec = window > 0 ? tileTimes.length / window : 0;
+      fps = window > 0 ? frameTimes.length / window : 0;
+      // ×N: lo que hace el enjambre frente a lo que hace su mejor nodo en el mismo tiempo.
+      const perNode = new Map<string, number>();
+      tileTimes.forEach((e) => perNode.set(e.nodeId, (perNode.get(e.nodeId) ?? 0) + 1));
+      speedup = tileTimes.length / Math.max(1, ...perNode.values());
+    }
+    statSpeedup.textContent = speedup > 0 ? `×${speedup.toFixed(1)}` : '—';
     statTiles.textContent = tilesPerSec.toFixed(1);
     statFps.textContent = fps.toFixed(2);
     statFrame.textContent = sched.config ? `${Math.min(sched.displayFrame + 1, sched.totalFrames)} / ${sched.totalFrames}` : '—';
