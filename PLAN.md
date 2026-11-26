@@ -27,7 +27,7 @@ Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con 
 | H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ✅ |
 | H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ✅ validado con iPhone + Android por TURN (30 fotogramas en 47 s) |
 | H4 | Zoom animado, contadores, ×N, película final | ✅ |
-| H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ⏳ |
+| H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ✅ |
 | H6 | Margen, ensayo y pitch | ⏳ |
 | Extra | Verificación por recálculo y nodo tramposo, QR, embeddings con transformers.js | — |
 
@@ -47,6 +47,24 @@ Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo h
 - ×N = trozos del enjambre ÷ trozos de su mejor nodo en la misma ventana: no depende de ninguna referencia externa.
 - En dificultad baja la CPU del iPhone (10 ms/trozo) supera a la GPU del Android (22 ms): domina el coste fijo por trozo. Para la demo, media o superior.
 - Los trozos viajan en JPEG (~3–5 KB) para no saturar al coordinador.
+
+## Prueba de carga (tests/load.mjs, motor simulado `?fake=ms`)
+
+| Escenario | Eficiencia | Notas |
+|---|---|---|
+| 10 nodos · 150 ms/trozo · local | 99 % | |
+| 30 nodos · 60 ms/trozo · local | 88 % | ~450 trozos/s, hilo del coordinador sin bloqueos |
+| 45 nodos · 60 ms/trozo · local | 67 % | límite del Mac que simula 45 navegadores, no del coordinador |
+| 20 nodos · 300 ms/trozo · producción solo TURN | 96 % | ritmo de un móvil real |
+
+- Usar `pnpm preview` (no `pnpm dev`) para más de 10 workers: el servidor de Vite no aguanta tantas conexiones.
+- Con más de ~30 pestañas en un único Chromium de prueba se pierden latidos: es el arnés, no la app. load.mjs abre un navegador por cada 10 workers.
+- Nodo local: antes comprimía en JPEG en serie (13 ms/trozo frente a 1,5 ms de cálculo). Ahora va sin comprimir: 59 → 650 trozos/s.
+
+## Configuración de la demo
+
+- Dificultad media. Fotogramas según el público: 2–5 móviles → 30; 10–30 → 60; más de 30 → 90 o 150.
+- Coordinador sin "Calcular también aquí": su GPU eclipsa a los móviles y el ×N pierde sentido.
 
 ## Dispositivos de prueba
 

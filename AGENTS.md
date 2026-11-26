@@ -14,13 +14,16 @@ Prototipo de hackathon de un día. Prioriza que funcione en la demo sobre la per
 - `src/net/`: protocolo, salas, ICE/TURN y apertura del peer.
 - `src/compute/`: detección de dispositivo y cálculo (GPU/CPU).
 - `src/coordinator/` y `src/worker/`: cada pantalla.
-- `tests/smoke.mjs`: coordinador + N workers sin interfaz.
+- `tests/`: pruebas de extremo a extremo con Playwright (`smoke`, `solo`, `swarm`, `local`, `load`).
+- Parámetros de URL para pruebas: `?relay` (solo TURN), `?cpu`, `?fake=ms` (motor simulado), `?auto` (el worker empieza sin pulsar).
 
 ## Comandos
 
 - `mise exec -- pnpm dev`: servidor local en `http://localhost:5173`.
 - `mise exec -- pnpm build`: typecheck + build.
 - `mise exec -- node tests/smoke.mjs [url] [workers]`: prueba de extremo a extremo.
+- `mise exec -- node tests/swarm.mjs [url] [workers] [dificultad] [fotogramas]`: render completo con workers CPU; uno abandona a mitad.
+- `mise exec -- node tests/load.mjs [url] [workers] [ms] [fotogramas]`: carga con motor simulado. Contra `pnpm preview`, no `pnpm dev`.
 - `mise exec -- pnpm run deploy`: build y despliegue en Pages.
 
 ## Reglas
