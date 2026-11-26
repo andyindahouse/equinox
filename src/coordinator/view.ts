@@ -1,54 +1,291 @@
 import type { DataConnection } from 'peerjs';
-import { describeDevice, type DeviceInfo } from '../compute/detect';
+import type { DeviceInfo } from '../compute/detect';
+import { decodeTile } from '../compute/encode';
+import { benchmark, createEngine } from '../compute/engine';
+import { DIFFICULTIES, MAX_ZOOM } from '../compute/frames';
 import { connectionKind, forceRelay, type ConnectionKind } from '../net/ice';
 import { errorType, openPeer } from '../net/peer';
 import { NODE_TIMEOUT_MS, type CoordMsg, type WorkerMsg } from '../net/protocol';
 import { coordinatorPeerId, joinUrl } from '../net/room';
 import { copyText, h, mount } from '../ui/dom';
+import { Runner } from '../worker/runner';
+import { Mosaic } from './mosaic';
+import { Scheduler } from './scheduler';
 
 const PALETTE = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c', '#2ec4b6', '#f15bb5', '#9ef01a', '#00bbf9', '#fee440', '#e76f51'];
+const LOCAL_ID = 'local';
+const RATE_WINDOW_MS = 5000;
 
 interface SwarmNode {
   nodeId: string;
-  conn: DataConnection;
+  conn?: DataConnection;
   name: string;
   emoji: string;
   color: string;
   device: DeviceInfo;
-  link: ConnectionKind;
-  joinedAt: number;
+  link: ConnectionKind | 'local';
+  engine?: string;
   lastSeen: number;
 }
 
 export async function renderCoordinator(room: string): Promise<void> {
   const url = joinUrl(room);
+  const sched = new Scheduler();
+  const mosaic = new Mosaic();
+  const nodes = new Map<string, SwarmNode>();
+  const tileTimes: number[] = [];
+  const frameTimes: number[] = [];
+  let colorIndex = 0;
+  let runStartedAt = 0;
+  let runEndedAt = 0;
+  let localRunner: Runner | null = null;
+
+  // UI
   const status = h('span', { class: 'pill' }, 'Conectando…');
-  const nodeCount = h('strong', { class: 'big' }, '0');
+  const statNodes = h('strong', {}, '0');
+  const statTiles = h('strong', {}, '0');
+  const statFps = h('strong', {}, '0');
+  const statFrame = h('strong', {}, '—');
+  const statTime = h('strong', {}, '—');
+  const progress = h('div', { class: 'bar-fill' });
   const list = h('ul', { class: 'nodes' });
-  const empty = h('p', { class: 'muted' }, 'Aún no hay nadie. Comparte el enlace para que se unan.');
+  const empty = h('p', { class: 'muted small' }, 'Aún no hay nadie. Comparte el enlace.');
+  const difficulty = h('select', {}, ...Object.keys(DIFFICULTIES).map((k) => h('option', { value: k }, `Dificultad ${k}`)));
+  difficulty.value = 'media';
+  const frames = h('select', {}, ...[30, 60, 90, 150].map((n) => h('option', { value: String(n) }, `${n} fotogramas`)));
+  frames.value = '60';
+  const startBtn = h('button', { class: 'primary' }, '▶ Empezar');
+  const localBox = h('input', { type: 'checkbox' });
+  const ownersBox = h('input', { type: 'checkbox' });
+
+  const stat = (label: string, value: HTMLElement) => h('div', { class: 'stat' }, value, h('span', { class: 'muted small' }, label));
 
   mount(
     h(
       'main',
-      { class: 'coord' },
+      { class: 'coord wide' },
+      h('header', { class: 'coord-head' }, h('h1', {}, '🌗 Equinox'), h('span', { class: 'muted' }, `Sala ${room}`), status),
       h(
-        'header',
-        { class: 'coord-head' },
-        h('h1', {}, '🌗 Equinox'),
-        h('span', { class: 'muted' }, `Sala ${room}`),
-        status,
+        'div',
+        { class: 'layout' },
+        h(
+          'section',
+          { class: 'stage' },
+          h('div', { class: 'canvas-wrap' }, mosaic.canvas),
+          h('div', { class: 'bar' }, progress),
+          h('div', { class: 'stats' }, stat('nodos', statNodes), stat('trozos/s', statTiles), stat('fotogramas/s', statFps), stat('fotograma', statFrame), stat('tiempo', statTime)),
+          h(
+            'div',
+            { class: 'controls' },
+            difficulty,
+            frames,
+            startBtn,
+            h('label', { class: 'check' }, localBox, 'Calcular también aquí'),
+            h('label', { class: 'check' }, ownersBox, 'Ver quién pinta'),
+          ),
+        ),
+        h(
+          'aside',
+          { class: 'side' },
+          h('section', { class: 'card share' }, h('p', { class: 'muted small' }, 'Únete desde tu móvil'), h('code', { class: 'link' }, url), h('button', { onclick: () => copyText(url) }, 'Copiar enlace')),
+          h('section', { class: 'card' }, h('p', { class: 'muted small' }, 'Nodos'), empty, list),
+        ),
       ),
-      h(
-        'section',
-        { class: 'card share' },
-        h('p', { class: 'muted small' }, 'Enlace para unirse'),
-        h('code', { class: 'link' }, url),
-        h('button', { class: 'primary', onclick: () => copyText(url) }, 'Copiar enlace'),
-      ),
-      h('section', { class: 'card' }, h('p', { class: 'muted small' }, 'Nodos conectados'), nodeCount, empty, list),
     ),
   );
 
+  // Envío
+  const send = (nodeId: string, msg: CoordMsg) => {
+    if (nodeId === LOCAL_ID) localRunner?.handle(msg);
+    else {
+      const conn = nodes.get(nodeId)?.conn;
+      if (conn?.open) conn.send(msg);
+    }
+  };
+
+  const pump = (nodeId: string) => {
+    for (const task of sched.fill(nodeId, Date.now())) send(nodeId, { t: 'task', task });
+  };
+  const pumpAll = () => nodes.forEach((n) => pump(n.nodeId));
+
+  // Lista de nodos
+  const renderNodes = () => {
+    empty.hidden = nodes.size > 0;
+    statNodes.textContent = String([...nodes.values()].filter((n) => n.nodeId !== LOCAL_ID).length);
+    list.replaceChildren(
+      ...[...nodes.values()]
+        .sort((a, b) => (sched.nodes.get(b.nodeId)?.done ?? 0) - (sched.nodes.get(a.nodeId)?.done ?? 0))
+        .map((n) => {
+          const s = sched.nodes.get(n.nodeId);
+          const state = !s?.ready ? 'preparando' : s.paused ? 'en pausa' : s.stalled ? 'sin respuesta' : `${s.done} trozos`;
+          return h(
+            'li',
+            {},
+            h('span', { class: 'swatch', style: `background:${n.color}` }),
+            h('span', { class: 'emoji' }, n.emoji),
+            h('span', { class: 'name' }, n.name),
+            h('span', { class: `tag ${n.device.gpu ? 'gpu' : 'cpu'}` }, n.engine?.startsWith('GPU') ? 'GPU' : n.engine ? 'CPU' : n.device.gpu ? 'GPU?' : 'CPU'),
+            h('span', { class: 'tag' }, n.link),
+            h('span', { class: 'grow small' }, state, s?.avgMs ? h('span', { class: 'muted' }, ` · ${s.avgMs.toFixed(0)} ms/trozo`) : null),
+          );
+        }),
+    );
+  };
+
+  // Mensajes de los nodos
+  const handle = async (nodeId: string, msg: WorkerMsg) => {
+    const node = nodes.get(nodeId);
+    if (!node) return;
+    node.lastSeen = Date.now();
+    switch (msg.t) {
+      case 'ready':
+        node.engine = msg.label;
+        sched.setReady(nodeId);
+        pump(nodeId);
+        renderNodes();
+        break;
+      case 'result': {
+        const res = sched.complete(nodeId, msg.id, msg.ms);
+        res.cancel.forEach((c) => send(c.nodeId, { t: 'cancel', ids: c.ids }));
+        pump(nodeId);
+        if (!res.accepted || !res.task) return;
+        const now = performance.now();
+        tileTimes.push(now);
+        res.framesCompleted.forEach(() => frameTimes.push(now));
+        const { task } = res;
+        const image = await decodeTile(msg.format, msg.data, task.job.w, task.job.h);
+        mosaic.draw(task.frame, task.job, image, node.color);
+        if (res.framesCompleted.length) mosaic.advance(res.framesCompleted);
+        if (sched.finished && !runEndedAt) {
+          runEndedAt = performance.now();
+          startBtn.textContent = '▶ Repetir';
+        }
+        break;
+      }
+      case 'error':
+        console.warn(`[${node.name}] error en trozo ${msg.id}: ${msg.message}`);
+        sched.fail(nodeId, msg.id);
+        pumpAll();
+        break;
+      case 'pause':
+        sched.setPaused(nodeId, true);
+        pumpAll();
+        renderNodes();
+        break;
+      case 'resume':
+        sched.setPaused(nodeId, false);
+        pump(nodeId);
+        renderNodes();
+        break;
+      case 'bye':
+        drop(nodeId);
+        break;
+    }
+  };
+
+  const drop = (nodeId: string) => {
+    const node = nodes.get(nodeId);
+    if (!node) return;
+    nodes.delete(nodeId);
+    sched.removeNode(nodeId);
+    node.conn?.close();
+    pumpAll();
+    renderNodes();
+  };
+
+  const addNode = (node: SwarmNode) => {
+    sched.removeNode(node.nodeId);
+    nodes.set(node.nodeId, node);
+    sched.addNode(node.nodeId);
+    renderNodes();
+  };
+
+  // Controles
+  startBtn.addEventListener('click', () => {
+    if (sched.running) {
+      sched.running = false;
+      startBtn.textContent = '▶ Reanudar';
+      return;
+    }
+    if (sched.config && !sched.finished && runStartedAt) {
+      sched.running = true;
+      startBtn.textContent = '⏸ Pausar';
+      pumpAll();
+      return;
+    }
+    const totalFrames = Number(frames.value);
+    sched.start({ totalFrames, difficulty: DIFFICULTIES[difficulty.value] });
+    mosaic.reset(Math.pow(MAX_ZOOM, 1 / (totalFrames - 1)));
+    tileTimes.length = 0;
+    frameTimes.length = 0;
+    runStartedAt = performance.now();
+    runEndedAt = 0;
+    startBtn.textContent = '⏸ Pausar';
+    pumpAll();
+  });
+  const resetRun = () => {
+    sched.config = null;
+    sched.running = false;
+    runStartedAt = 0;
+    startBtn.textContent = '▶ Empezar';
+  };
+  difficulty.addEventListener('change', resetRun);
+  frames.addEventListener('change', resetRun);
+  ownersBox.addEventListener('change', () => (mosaic.showOwners = ownersBox.checked));
+
+  localBox.addEventListener('change', async () => {
+    if (!localBox.checked) {
+      localRunner?.pause();
+      drop(LOCAL_ID);
+      localRunner = null;
+      return;
+    }
+    localBox.disabled = true;
+    const engine = await createEngine();
+    const device: DeviceInfo = { gpu: engine.kind === 'gpu', gpuName: engine.label, cores: navigator.hardwareConcurrency, mobile: false, platform: 'este equipo' };
+    localRunner = new Runner(engine, (msg) => queueMicrotask(() => handle(LOCAL_ID, msg)));
+    addNode({ nodeId: LOCAL_ID, name: 'Coordinador', emoji: '🖥️', color: '#ffffff', device, link: 'local', lastSeen: Date.now() });
+    const bench = await benchmark(engine);
+    localBox.disabled = false;
+    if (localRunner) handle(LOCAL_ID, { t: 'ready', engine: engine.kind, label: engine.label, score: bench.score });
+  });
+
+  // Bucle de estado: plazos, ritmo y estadísticas.
+  setInterval(() => {
+    const now = Date.now();
+    nodes.forEach((n) => n.nodeId !== LOCAL_ID && now - n.lastSeen > NODE_TIMEOUT_MS && drop(n.nodeId));
+    sched.tick(now);
+    pumpAll();
+
+    const t = performance.now();
+    while (tileTimes.length && t - tileTimes[0] > RATE_WINDOW_MS) tileTimes.shift();
+    while (frameTimes.length && t - frameTimes[0] > RATE_WINDOW_MS) frameTimes.shift();
+    const window = Math.min(RATE_WINDOW_MS, t - runStartedAt) / 1000;
+    const tilesPerSec = window > 0 ? tileTimes.length / window : 0;
+    const fps = window > 0 ? frameTimes.length / window : 0;
+    statTiles.textContent = tilesPerSec.toFixed(1);
+    statFps.textContent = fps.toFixed(2);
+    statFrame.textContent = sched.config ? `${Math.min(sched.displayFrame + 1, sched.totalFrames)} / ${sched.totalFrames}` : '—';
+    statTime.textContent = runStartedAt ? `${(((runEndedAt || (sched.running ? t : runEndedAt || t)) - runStartedAt) / 1000).toFixed(1)} s` : '—';
+    progress.style.width = sched.config ? `${((sched.displayFrame + sched.frameProgress()) / sched.totalFrames) * 100}%` : '0%';
+    renderNodes();
+
+    nodes.forEach((n) => {
+      if (n.nodeId === LOCAL_ID) return;
+      send(n.nodeId, {
+        t: 'stats',
+        nodes: nodes.size,
+        tilesPerSec,
+        frame: sched.displayFrame,
+        totalFrames: sched.totalFrames,
+        running: sched.running,
+        mine: sched.nodes.get(n.nodeId)?.done ?? 0,
+        total: sched.tilesDone,
+      });
+    });
+  }, 500);
+
+  // Red
   let opened;
   try {
     opened = await openPeer(coordinatorPeerId(room));
@@ -59,41 +296,11 @@ export async function renderCoordinator(room: string): Promise<void> {
     return;
   }
   const { peer, ice } = opened;
-  status.textContent = `En línea · ${ice.turn ? 'TURN activo' : 'sin TURN'}${forceRelay() ? ' · solo relay' : ''}`;
-  status.className = `pill ${ice.turn ? 'ok' : 'warn'}`;
-
-  const nodes = new Map<string, SwarmNode>();
-  let colorIndex = 0;
-
-  const render = () => {
-    nodeCount.textContent = String(nodes.size);
-    empty.hidden = nodes.size > 0;
-    list.replaceChildren(
-      ...[...nodes.values()].map((n) =>
-        h(
-          'li',
-          {},
-          h('span', { class: 'swatch', style: `background:${n.color}` }),
-          h('span', { class: 'emoji' }, n.emoji),
-          h('span', { class: 'name' }, n.name),
-          h('span', { class: `tag ${n.device.gpu ? 'gpu' : 'cpu'}` }, n.device.gpu ? 'GPU' : 'CPU'),
-          h('span', { class: 'tag' }, n.link),
-          h('span', { class: 'muted small grow' }, describeDevice(n.device)),
-        ),
-      ),
-    );
+  const online = () => {
+    status.textContent = `En línea · ${ice.turn ? 'TURN activo' : 'sin TURN'}${forceRelay() ? ' · solo relay' : ''}`;
+    status.className = `pill ${ice.turn ? 'ok' : 'warn'}`;
   };
-
-  const broadcast = (msg: CoordMsg) => nodes.forEach((n) => n.conn.open && n.conn.send(msg));
-
-  const drop = (nodeId: string) => {
-    const node = nodes.get(nodeId);
-    if (!node) return;
-    nodes.delete(nodeId);
-    node.conn.close();
-    render();
-    broadcast({ t: 'stats', nodes: nodes.size });
-  };
+  online();
 
   peer.on('connection', (conn) => {
     let nodeId: string | undefined;
@@ -102,7 +309,7 @@ export async function renderCoordinator(room: string): Promise<void> {
       if (msg.t === 'hello') {
         nodeId = msg.nodeId;
         const previous = nodes.get(nodeId);
-        if (previous && previous.conn !== conn) previous.conn.close();
+        if (previous?.conn && previous.conn !== conn) previous.conn.close();
         const node: SwarmNode = {
           nodeId,
           conn,
@@ -111,45 +318,28 @@ export async function renderCoordinator(room: string): Promise<void> {
           color: previous?.color ?? PALETTE[colorIndex++ % PALETTE.length],
           device: msg.device,
           link: '¿?',
-          joinedAt: previous?.joinedAt ?? Date.now(),
           lastSeen: Date.now(),
         };
-        nodes.set(nodeId, node);
+        addNode(node);
         conn.send({ t: 'welcome', color: node.color, index: nodes.size } satisfies CoordMsg);
-        broadcast({ t: 'stats', nodes: nodes.size });
-        render();
         node.link = await connectionKind(conn.peerConnection);
-        render();
+        renderNodes();
         return;
       }
-      const node = nodeId ? nodes.get(nodeId) : undefined;
-      if (!node || node.conn !== conn) return;
-      node.lastSeen = Date.now();
-      if (msg.t === 'bye') drop(node.nodeId);
+      if (nodeId && nodes.get(nodeId)?.conn === conn) handle(nodeId, msg);
     });
-    conn.on('close', () => {
-      if (nodeId && nodes.get(nodeId)?.conn === conn) drop(nodeId);
-    });
-    conn.on('error', () => {
-      if (nodeId && nodes.get(nodeId)?.conn === conn) drop(nodeId);
-    });
+    const closed = () => nodeId && nodes.get(nodeId)?.conn === conn && drop(nodeId);
+    conn.on('close', closed);
+    conn.on('error', closed);
   });
 
-  // Si se cae el servidor de señalización, las conexiones abiertas siguen vivas; solo reconectamos para aceptar nuevas.
+  // Si cae la señalización, las conexiones abiertas siguen; solo reconectamos para aceptar nuevas.
   peer.on('disconnected', () => {
     status.textContent = 'Reconectando señalización…';
     status.className = 'pill warn';
     setTimeout(() => !peer.destroyed && peer.reconnect(), 1000);
   });
-  peer.on('open', () => {
-    status.textContent = `En línea · ${ice.turn ? 'TURN activo' : 'sin TURN'}`;
-    status.className = `pill ${ice.turn ? 'ok' : 'warn'}`;
-  });
-
-  setInterval(() => {
-    const now = Date.now();
-    nodes.forEach((n) => now - n.lastSeen > NODE_TIMEOUT_MS && drop(n.nodeId));
-  }, 1000);
+  peer.on('open', online);
 
   window.addEventListener('beforeunload', () => peer.destroy());
 }

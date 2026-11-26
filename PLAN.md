@@ -24,14 +24,27 @@ Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con 
 | Bloque | Entregable | Estado |
 |---|---|---|
 | H1 | Esqueleto, PeerJS en estrella, "Copiar enlace", lista de nodos, detección GPU/CPU, `/api/turn`, prueba con Playwright | ✅ desplegado en https://equinox-ed7.pages.dev con TURN · ⏳ prueba con móviles |
-| H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ⏳ |
-| H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ⏳ |
+| H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ✅ |
+| H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ✅ local (tests/swarm.mjs) · ⏳ móviles |
 | H4 | Zoom animado, contadores, ×N, película final | ⏳ |
 | H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ⏳ |
 | H6 | Margen, ensayo y pitch | ⏳ |
 | Extra | Verificación por recálculo y nodo tramposo, QR, embeddings con transformers.js | — |
 
 Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo hasta arreglar la red.
+
+## Mediciones (fotograma 75, media)
+
+| Dispositivo | Motor | Tiempo |
+|---|---|---|
+| Mac | GPU apple metal-3 | 0,40 s |
+| Android | GPU arm valhall | 5,83 s |
+| Mac | CPU 7 hilos | 8,31 s |
+| iPhone | CPU 3 hilos | 17,0 s |
+
+- El benchmark de trozo pequeño no predice el rendimiento real en GPU móvil: el planificador usa el tiempo medio real por trozo.
+- El coordinador no calcula por defecto (casilla "Calcular también aquí"): su GPU eclipsaría a los móviles.
+- Los trozos viajan en JPEG (~3–5 KB) para no saturar al coordinador.
 
 ## Dispositivos de prueba
 
