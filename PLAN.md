@@ -1,0 +1,40 @@
+# Equinox · Swarm Compute — plan del MVP
+
+Hackathon Equinox, un día, equipo de dos (persona + agente).
+
+## Idea
+
+El navegador de quien crea la sala es el **coordinador**. Quien abre el enlace se convierte en **worker**: calcula trozos de un fractal de Mandelbrot con su GPU (WebGPU) o CPU y los devuelve por WebRTC. La imagen y el zoom animado se aceleran cuantos más nodos se unen.
+
+Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con lo que la gente lleva en el bolsillo.
+
+## Decisiones
+
+- Web estática en Cloudflare Pages. Sin backend propio salvo la Pages Function `/api/turn`.
+- Topología en estrella con **PeerJS**: el id del coordinador es `equinox-v1-<sala>`. Trystero se descartó porque crea una malla de todos con todos.
+- Señalización: servidor público de PeerJS. Plan B: servidor PeerJS propio.
+- TURN de Cloudflare, imprescindible porque los workers usan datos móviles (CGNAT).
+- Rutas por fragmento: `#host=<sala>` (coordinador) y `#join=<sala>` (worker). `?relay` fuerza TURN.
+- Vite + TypeScript sin framework. Coloreado en el coordinador; el worker devuelve iteraciones `Uint16`.
+- Dificultad ajustable (iteraciones y supersampling) para que el coordinador solo tarde 5–10 s por fotograma.
+- Zoom limitado a ~10⁴ por la precisión de `float32`.
+
+## Bloques
+
+| Bloque | Entregable | Estado |
+|---|---|---|
+| H1 | Esqueleto, PeerJS en estrella, "Copiar enlace", lista de nodos, detección GPU/CPU, `/api/turn`, prueba con Playwright | ✅ código · ⏳ despliegue y prueba con móviles |
+| H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ⏳ |
+| H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ⏳ |
+| H4 | Zoom animado, contadores, ×N, película final | ⏳ |
+| H5 | Wake Lock, Playwright con 20–30 workers, ajuste de dificultad, prueba solo TURN | ⏳ |
+| H6 | Margen, ensayo y pitch | ⏳ |
+| Extra | Verificación por recálculo y nodo tramposo, QR, embeddings con transformers.js | — |
+
+Punto de corte: si tras H3 no funciona con los móviles en datos, se para todo hasta arreglar la red.
+
+## Dispositivos de prueba
+
+- Portátil (coordinador) en wifi de casa.
+- iPhone con datos (WebGPU solo con iOS 26+; si no, CPU).
+- Android con datos (Chrome 121+ con WebGPU).

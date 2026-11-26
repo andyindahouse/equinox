@@ -1,0 +1,24 @@
+{
+  "name": "equinox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Swarm Compute: render distribuido en el navegador con WebRTC + WebGPU",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "deploy": "pnpm build && pnpm dlx wrangler pages deploy dist --project-name equinox"
+  },
+  "packageManager": "pnpm@10.34.9",
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}
