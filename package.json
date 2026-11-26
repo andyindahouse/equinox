@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
-    "deploy": "pnpm build && pnpm dlx wrangler pages deploy dist --project-name equinox"
+    "deploy": "pnpm build && wrangler pages deploy dist --project-name equinox"
   },
   "packageManager": "pnpm@10.34.9",
   "dependencies": {
@@ -19,6 +19,13 @@
     "@webgpu/types": "^0.1.74",
     "playwright": "^1.65.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "wrangler": "^4.168.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
   }
 }
