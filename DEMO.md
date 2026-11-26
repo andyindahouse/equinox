@@ -31,7 +31,7 @@ Esc.
 
 "Ahora mismo solo hay 2 dispositivos: mi iPhone, que calcula con su CPU, y un Android, que calcula con su GPU usando WebGPU. Están conectados por internet, sin cables ni red local compartida."
 
-Pulsa **Espacio**. "Cada recuadro que aparece lo ha calculado uno de los dos. El borde de color indica cuál." Deja que avance unos 30 s. "Va lento: menos de un fotograma cada diez segundos."
+Pulsa **Espacio**. "Cada recuadro que aparece lo ha calculado uno de los dos. El borde de color indica cuál." Deja que avance unos 30 s. "Va lento: un fotograma cada pocos segundos."
 
 ### 1:45–2:30 · Abrir al público (Q)
 
@@ -74,10 +74,10 @@ Pulsa **M**. "Esto es lo que hemos calculado entre todos." Créditos: "Renderiza
 
 ### Qué esperar con los números
 
-- Fase 1: unos 0,05–0,1 fps con 2 móviles en "media".
+- Fase 1: según tus mediciones, unos 0,2 fps (un fotograma cada ~5 s) con iPhone + Android en "media". Ensáyalo para saber tu cifra real.
 - Fase 2: crece con la gente. Cada móvil aporta más o menos lo mismo que uno de los tuyos.
 - El ×N de la barra de comparación es fps con público ÷ fps de la fase 1.
-- El render de 30 fotogramas no termina en la demo con pocos nodos. No importa: **M** enseña la película de los fotogramas ya terminados.
+- Si el render no termina a tiempo, no importa: **M** enseña la película de los fotogramas ya terminados.
 
 ### Plan B
 
