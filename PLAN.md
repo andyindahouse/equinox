@@ -23,7 +23,7 @@ Pitch: "cómputo de IA soberano y distribuido", una gigafactoría ciudadana con 
 
 | Bloque | Entregable | Estado |
 |---|---|---|
-| H1 | Esqueleto, PeerJS en estrella, "Copiar enlace", lista de nodos, detección GPU/CPU, `/api/turn`, prueba con Playwright | ✅ código · ⏳ despliegue y prueba con móviles |
+| H1 | Esqueleto, PeerJS en estrella, "Copiar enlace", lista de nodos, detección GPU/CPU, `/api/turn`, prueba con Playwright | ✅ desplegado en https://equinox-ed7.pages.dev con TURN · ⏳ prueba con móviles |
 | H2 | Shader WGSL de Mandelbrot por trozos, versión CPU, prueba de velocidad, fotograma completo con un nodo | ⏳ |
 | H3 | Protocolo de tareas, reparto por petición, reasignación por plazo, mosaico con colores. **Primera demo** | ⏳ |
 | H4 | Zoom animado, contadores, ×N, película final | ⏳ |
